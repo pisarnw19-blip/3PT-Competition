@@ -39,3 +39,7 @@ Deploy the Next.js app to Vercel or another Node.js host. Add the same environme
 
 ## Notes
 This is a deployable starter source project, not a hosted live website. LINE channel credentials and Supabase project credentials are private setup items and are intentionally not included.
+
+
+### Lucky wheel animation
+The admin draw now loads the eligible correct predictors from the server, animates a green/black segmented wheel for 5.2 seconds, aligns the server-selected winner segment with the pointer, and then reveals the winner. The server remains authoritative for the random selection.

@@ -63,11 +63,23 @@ export default function ContestApp({ initialAthletes, initialScores, predictions
     setScores(data.scores);setNotice("อัปเดตคะแนนแล้ว");
   }
   async function drawWheel() {
-    setSpinning(true);setWinner("");
+    setSpinning(true);setWinner("");setNotice("");setWheelNames([]);
     try {
-      const res=await fetch("/api/admin/draw-winner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({round})});
+      const res=await fetch("/api/admin/draw-winner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({round:3})});
       const data=await res.json(); if(!res.ok) throw new Error(data.error||"สุ่มไม่สำเร็จ");
-      setTimeout(()=>{setWinner(data.winner.display_name);setSpinning(false);},2200);
+      const names:string[]=Array.isArray(data.eligibleNames)?data.eligibleNames:[];
+      const winnerIndex=Number(data.winnerIndex);
+      if(!names.length || !Number.isInteger(winnerIndex) || winnerIndex<0 || winnerIndex>=names.length) {
+        throw new Error("ข้อมูลผู้มีสิทธิ์สุ่มไม่ถูกต้อง กรุณาลองใหม่");
+      }
+      setWheelNames(names);
+      const segment=360/names.length;
+      const targetOffset=(360-((winnerIndex+0.5)*segment)%360)%360;
+      // Let the wheel render at its starting angle before applying the spin target.
+      window.requestAnimationFrame(()=>{
+        setWheelRotation(current=>current+(6*360)+targetOffset-(current%360));
+      });
+      window.setTimeout(()=>{setWinner(data.winner.display_name);setSpinning(false);},5350);
     } catch(e){setNotice(e instanceof Error?e.message:"เกิดข้อผิดพลาด");setSpinning(false);}
   }
   return <main className="shell">
@@ -83,7 +95,7 @@ export default function ContestApp({ initialAthletes, initialScores, predictions
     <p className="fine">1 บัญชี LINE ทายแชมป์ได้เพียง 1 ครั้งตลอดการแข่งขัน · ยืนยันแล้วไม่สามารถเปลี่ยนคำตอบได้</p>{notice&&<div className="notice">{notice}</div>}</div>
     <aside className="panel live-panel"><div className="section-head"><div><span className="eyebrow">LIVE LEADERBOARD</span><h2>ตารางคะแนน</h2></div><span className="live-dot">LIVE</span></div><div className="score-list">{ranked.slice(0,8).map((a,i)=><div className="score-row" key={a.id}><span className="rank">{i+1}</span><span className="mini-photo">{a.photo_url?<img src={a.photo_url} alt=""/>:"🏀"}</span><b>{a.name}</b><strong>{a.score}</strong></div>)}</div><p className="fine">คะแนนอัปเดตแบบ Real-time เมื่อผู้ดูแลบันทึกผล</p></aside></section>
     {user?.isAdmin&&<section className="panel admin"><div className="section-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>ผู้ดูแลการแข่งขัน</h2></div><span className="admin-pill">ADMIN</span></div><div className="admin-grid"><div><h3>เพิ่มผู้แข่งขัน</h3><input placeholder="ชื่อผู้แข่งขัน" value={adminName} onChange={e=>setAdminName(e.target.value)}/><input placeholder="URL รูปภาพ (https://...)" value={adminPhoto} onChange={e=>setAdminPhoto(e.target.value)}/><button className="primary" onClick={addAthlete}>＋ เพิ่มรายชื่อ</button></div><div><h3>อัปเดตคะแนน · รอบ {round}</h3><div className="score-editor">{athletes.map(a=><label key={a.id}><span>{a.name}</span><input type="number" min="0" value={adminScore[a.id]??scores.find(s=>s.athlete_id===a.id&&s.round===round)?.score??0} onChange={e=>setAdminScore(x=>({...x,[a.id]:e.target.value}))}/></label>)}</div><button className="primary" onClick={saveScores}>บันทึกคะแนนทั้งหมด</button></div></div><div className="wheel-box"><div><h3>Lucky Wheel</h3><p className="muted">สุ่มผู้โชคดีจากผู้ที่ทายแชมป์ถูกต้อง หลังจบรอบชิงชนะเลิศ</p></div><button className="wheel-button" disabled={spinning} onClick={drawWheel}>{spinning?"กำลังหมุน...":"🎡 หมุนวงล้อ"}</button>
-      {wheelNames.length>0&&<div className="wheel-stage"><div className="wheel-pointer">▼</div><div className={`wheel-disc ${spinning?"is-spinning":""}`} style={{transform:`rotate(${wheelRotation}deg)`,background:`conic-gradient(${wheelNames.map((_,i)=>`${i%2===0?"#f58220":"#24262d"} ${i*100/wheelNames.length}% ${(i+1)*100/wheelNames.length}%`).join(",")})`}}>{wheelNames.map((name,i)=>{const angle=(i+.5)*360/wheelNames.length;return <span key={`${name}-${i}`} className="wheel-name" style={{transform:`translate(-50%,-50%) rotate(${angle}deg) translateY(-104px) rotate(${-angle}deg)`}}>{name}</span>})}<span className="wheel-hub">3PT</span></div></div>}
+      {wheelNames.length>0&&<div className="wheel-stage"><div className="wheel-lights" aria-hidden="true"></div><div className="wheel-pointer"><span>▼</span></div><div className="wheel-disc" style={{transform:`rotate(${wheelRotation}deg)`,background:`conic-gradient(${wheelNames.map((_,i)=>{const colors=["#18c978","#0b2116","#31e58d","#123d29","#087a43","#16231b"];return `${colors[i%colors.length]} ${i*100/wheelNames.length}% ${(i+1)*100/wheelNames.length}%`;}).join(",")})`}}>{wheelNames.map((name,i)=>{const angle=(i+.5)*360/wheelNames.length;return <span key={`${name}-${i}`} className="wheel-name" style={{transform:`translate(-50%,-50%) rotate(${angle}deg) translateY(-104px) rotate(${-angle}deg)`}}>{name}</span>})}<span className="wheel-hub"><b>3PT</b><small>LUCKY</small></span></div></div>}
       {winner&&<div className="winner">🏆 ผู้โชคดี: <b>{winner}</b></div>}</div></section>}
     <footer><b>BASKETBALL DANSAMRONG 32</b><span>PLAY HARD · SHOOT YOUR SHOT · HAVE FUN</span></footer>
   </main>;
